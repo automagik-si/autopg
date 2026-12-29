@@ -78,7 +78,6 @@ Effective 2026-04-23, all releases are governed by:
 
 - **Signed releases** — GitHub Actions builds and signs every release with its own short-lived identity, verifiable via Sigstore. `install.sh` refuses a binary it cannot verify.
 - **Mandatory 2FA** on every maintainer account with publish rights.
-- **Environment protection** — production publishes require manual approval from a second maintainer.
 - **Quarterly token audit** — scope and permission review.
 - **External pentest** — scheduled ahead of the original roadmap.
 
