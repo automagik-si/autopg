@@ -644,6 +644,10 @@ export class PostgresManager extends EventEmitter {
 
     // pgvector extension auto-enable
     this.enablePgvector = options.enablePgvector || false;
+
+    // Host check behind the shared-memory choice in _startPostgres (#173);
+    // an option so that a test can stand for either kind of host.
+    this.losesSharedMemoryAtLogout = options.losesSharedMemoryAtLogout || losesSharedMemoryAtLogout;
   }
 
   /**
@@ -1031,7 +1035,7 @@ export class PostgresManager extends EventEmitter {
       // systemd-logind may delete this user's /dev/shm segments at logout
       // (#173): keep dynamic shared memory in the data directory there.
       // An explicit `postgres._extra.dynamic_shared_memory_type` wins.
-      if (!appliedGucs.dynamic_shared_memory_type && losesSharedMemoryAtLogout()) {
+      if (!appliedGucs.dynamic_shared_memory_type && this.losesSharedMemoryAtLogout()) {
         pgArgs.push('-c', 'dynamic_shared_memory_type=mmap');
         appliedGucs.dynamic_shared_memory_type = 'mmap';
         this.logger?.warn(
