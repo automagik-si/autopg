@@ -1,6 +1,6 @@
 # Security Policy
 
-`pgserve` is maintained by [Automagik](https://automagik.dev). We take the security of this package seriously and appreciate responsible disclosure from the community.
+`autopg`, formerly `pgserve`, is maintained by [Automagik](https://automagik.si). We take the security of this package seriously and appreciate responsible disclosure from the community.
 
 ---
 
@@ -14,7 +14,6 @@ Send private reports to one of the following channels:
 |---------|---------|----------|
 | Security email | `privacidade@namastex.ai` | Anything security-related, including coordinated disclosure |
 | DPO (privacy + security officer) | `dpo@khal.ai` | Privacy, LGPD, data protection concerns |
-| Private GitHub advisory | [Report via GitHub](https://github.com/automagik-dev/autopg/security/advisories/new) | Preferred for CVE assignment and coordinated release |
 
 **PGP** available on request.
 
@@ -33,12 +32,11 @@ We will credit reporters publicly (with their permission) in the released adviso
 
 | Version line | Status |
 |--------------|--------|
-| `1.1.10` and later clean releases | ✅ Supported — current |
-| `1.1.11` – `1.1.14` | ❌ **COMPROMISED — do not use** |
-| `1.1.0` – `1.1.9` | ⚠️ Legacy — security patches only |
-| `1.0.x` and earlier | ❌ End of life |
+| `3.x`, from GitHub Releases | ✅ Supported: the newest release |
+| `pgserve` `1.1.11` – `1.1.14` on npm | ❌ **COMPROMISED — do not use** |
+| Every other `pgserve` version on npm | ❌ End of life |
 
-Always install from the current stable line. Pin explicit versions in your `package.json` and avoid `latest` for supply-chain sensitive packages.
+Install with `install.sh` from this repository. Nothing new is published to npm.
 
 ---
 
@@ -55,10 +53,9 @@ Between 2026-04-21 (~22:14 UTC) and 2026-04-22 (~14:00 UTC), versions `1.1.11`, 
 **If you installed versions `1.1.11` – `1.1.14` between April 21–22, 2026, assume your machine is compromised.** Follow the remediation guide linked below.
 
 **Resources:**
-- 📖 [Full incident response manual](https://github.com/namastexlabs/genie-dpo/blob/main/knowledge/canisterworm-incident-response.md)
-- 🌐 [Public advisory (English)](https://automagik.dev/security)
-- 🌐 [Aviso público (Português)](https://automagik.dev/seguranca)
-- 🛡️ [GitHub Security Advisories](https://github.com/automagik-dev/autopg/security/advisories) for this repository
+- 🌐 [Public advisory](https://docs.automagik.si/genie/canisterworm-security-advisory)
+- 📖 [How to clean up an affected machine](https://docs.automagik.si/genie/clean-up-after-canisterworm)
+- 🛡️ [GitHub Security Advisories](https://github.com/automagik-si/autopg/security/advisories) for this repository
 
 A full public post-mortem will be published within 30 days of containment.
 
@@ -77,12 +74,10 @@ We also thank the Automagik team that ran the end-to-end response during the inc
 
 ## Our Commitments
 
-Effective 2026-04-23, all `pgserve` releases are governed by:
+Effective 2026-04-23, all releases are governed by:
 
-- **Provenance attestation** — every publication is signed with `npm --provenance` and verifiable via Sigstore.
-- **OIDC trusted publishing** — migrating to GitHub Actions OIDC publish, eliminating long-lived npm tokens. (in progress)
+- **Signed releases** — GitHub Actions builds and signs every release with its own short-lived identity, verifiable via Sigstore. `install.sh` refuses a binary it cannot verify.
 - **Mandatory 2FA** on every maintainer account with publish rights.
-- **Environment protection** — production publishes require manual approval from a second maintainer.
 - **Quarterly token audit** — scope and permission review.
 - **External pentest** — scheduled ahead of the original roadmap.
 
@@ -90,11 +85,10 @@ Effective 2026-04-23, all `pgserve` releases are governed by:
 
 ## Hardening Recommendations for Consumers
 
-- Pin explicit versions, not `latest`: `"pgserve": "1.1.10"`.
-- Use `npm ci` in CI. It enforces lockfile-based installs by default.
-- Evaluate `--ignore-scripts` per-package for untrusted dependencies. The current `pgserve` release does not require any lifecycle script to function.
-- Verify package provenance: `npm view pgserve --json | jq '.dist.attestations'`.
-- Monitor advisories: subscribe to GitHub security alerts for this repository.
+- Pin the version you install with `AUTOPG_VERSION`.
+- Check a release yourself: [`docs/security/cosign-trust.md`](docs/security/cosign-trust.md).
+- Remove `pgserve` from `package.json` files that still list it.
+- Subscribe to GitHub security alerts for this repository.
 
 ---
 
@@ -102,8 +96,8 @@ Effective 2026-04-23, all `pgserve` releases are governed by:
 
 - **Security & incidents:** `privacidade@namastex.ai`
 - **Data Protection Officer (DPO):** Cezar Vasconcelos — `dpo@khal.ai`
-- **Security disclosure page:** [automagik.dev/security](https://automagik.dev/security)
+- **Public advisory:** [docs.automagik.si](https://docs.automagik.si/genie/canisterworm-security-advisory)
 
 Namastex Labs Serviços em Tecnologia Ltda · CNPJ 46.156.854/0001-62
 
-*Last updated: 2026-04-23 · v1.0*
+*Last updated: 2026-12-29*
