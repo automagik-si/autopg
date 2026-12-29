@@ -77,6 +77,21 @@ if [ "$DRY_RUN" = "1" ]; then
   exit 0
 fi
 
+# Say what is missing before the download, not after it.
+have_gh_attestation() { command -v gh >/dev/null 2>&1 && gh attestation --help >/dev/null 2>&1; } # gh < 2.49 lacks it
+have_cosign() { command -v cosign >/dev/null 2>&1; }
+print_verifiers() {
+  echo "[autopg] install one of:" >&2
+  echo "[autopg]   - gh CLI >= 2.49, signed in (https://cli.github.com/)" >&2
+  echo "[autopg]   - cosign (https://docs.sigstore.dev/cosign/installation/)" >&2
+  echo "[autopg] then re-run. Refusing to install an unverified binary." >&2
+}
+if ! have_gh_attestation && ! have_cosign; then
+  echo "[autopg] nothing here can verify the download's signature." >&2
+  print_verifiers
+  exit 1
+fi
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -85,8 +100,7 @@ curl -fsSL --output "$TMP/$TARBALL" "$URL"
 
 # --- Verification: gh attestation (preferred) → cosign verify-blob -----------
 verify_with_gh() {
-  command -v gh >/dev/null 2>&1 || return 1
-  gh attestation --help >/dev/null 2>&1 || return 1   # gh < 2.49 lacks it
+  have_gh_attestation || return 1
   echo "[autopg] verifying via gh attestation"
   # The attestation predicate binds to the source repo at signing time;
   # for pre-transfer releases that is namastexlabs/pgserve. Try the
@@ -95,7 +109,7 @@ verify_with_gh() {
     || gh attestation verify "$TMP/$TARBALL" --repo namastexlabs/pgserve >/dev/null 2>&1
 }
 verify_with_cosign() {
-  command -v cosign >/dev/null 2>&1 || return 1
+  have_cosign || return 1
   echo "[autopg] verifying via cosign verify-blob"
   curl -fsSL --output "$TMP/$TARBALL.sig"  "$URL.sig"
   curl -fsSL --output "$TMP/$TARBALL.cert" "$URL.cert"
@@ -111,11 +125,8 @@ if verify_with_gh; then
 elif verify_with_cosign; then
   echo "[autopg] signature OK (cosign verify-blob)"
 else
-  echo "[autopg] SIGNATURE VERIFICATION FAILED or no verifier available." >&2
-  echo "[autopg] install one of:" >&2
-  echo "[autopg]   - gh CLI >= 2.49  (https://cli.github.com/)" >&2
-  echo "[autopg]   - cosign         (https://docs.sigstore.dev/cosign/installation/)" >&2
-  echo "[autopg] then re-run. Refusing to install an unverified binary." >&2
+  echo "[autopg] SIGNATURE VERIFICATION FAILED." >&2
+  print_verifiers
   exit 1
 fi
 # ---------------------------------------------------------------------------

@@ -573,7 +573,7 @@ function requireAuth(req, res) {
   res.end(
     'autopg console requires authentication.\n' +
       'Username: any (e.g. "admin")\n' +
-      'Password: see the value printed by `autopg install` or run `autopg auth rotate-admin-password`.\n',
+      'Password: in ~/.autopg/admin-password, or run `autopg auth rotate-admin-password` for a new one.\n',
   );
   return false;
 }
@@ -675,7 +675,7 @@ async function startServer({ args = [], scriptPath, consoleRoot, wireSignals = f
 
 const UI_USAGE = `Usage: autopg ui [--port N] [--host H] [--no-open]
 
-Serve the autopg console (Basic Auth; password printed by \`autopg install\`).
+Serve the autopg console (Basic Auth; password in ~/.autopg/admin-password).
 
   --port N      bind exactly N (default: first free port in ${PORT_RANGE_START}-${PORT_RANGE_END})
   --host H      bind address (default: ${HOST})

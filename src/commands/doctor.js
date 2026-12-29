@@ -47,6 +47,7 @@ import { PM2_PROCESS_NAME } from '../lib/service-state.cjs';
 import { describePm2Persistence, inspectPm2Persistence } from '../lib/pm2-persistence.cjs';
 import { getAdminFilePath, readAdminJson, SUPERVISOR_VALUES } from '../lib/admin-json.js';
 import { resolveSocketDir } from '../lib/socket-dir.js';
+import { losesSharedMemoryAtLogout } from '../lib/remove-ipc.js';
 import { readRuntimeJson, isLiveRuntime } from '../lib/runtime-json.js';
 import { findBlocked } from '../security/blocked-versions.js';
 import { pgQuery } from '../lib/pg-query.js';
@@ -412,14 +413,11 @@ function checkTcpReachable(admin) {
 
 /**
  * B7 (v2.6.3): surface the audit posture as a doctor finding so operators
- * know whether their postmaster is running pgaudit (structured audit
- * classes) or the log_statement=all fallback (capture-everything via
- * postgres-native logging). Pre-fix the fallback fired silently — the
- * WARN appeared once at startup in pm2 logs and was lost to operators
- * who didn't tail the logs at the right moment.
+ * know whether their postmaster is running pgaudit. Without it, statements
+ * are logged only as far as `postgres.log_statement` asks (default `none`).
  *
  * PASS  pgaudit shows up in shared_preload_libraries on the live postmaster
- * WARN  pgaudit absent (fallback active) OR cannot probe (postmaster
+ * WARN  pgaudit absent OR cannot probe (postmaster
  *       unreachable / psql missing)
  *
  * The check fires SQL via the cohort-canonical pgQuery (psql shellout),
@@ -465,10 +463,26 @@ function checkPgauditLoaded(admin) {
   }
   return check(
     'pgaudit_loaded',
-    'pgaudit NOT loaded — fallback to log_statement=all',
+    'pgaudit NOT loaded',
     SEVERITY.WARN,
-    `shared_preload_libraries=${value || '(empty)'}; audit data captured via log_statement=all (postgres-native), not pgaudit's structured classes`,
-    'bundle pgaudit.so with the embedded postgres binaries (Branch A in QA-RECIPE-B7.md) to switch the postmaster onto pgaudit; the current fallback is functional for compliance but noisier than pgaudit',
+    `shared_preload_libraries=${value || '(empty)'}; statements are logged only as postgres.log_statement says (default: none)`,
+    'for an audit trail set `postgres.log_statement` (ddl, mod or all) and run `autopg restart`',
+  );
+}
+
+/**
+ * #173: systemd-logind deletes a regular user's shared memory and
+ * /run/user/<uid> (the Unix socket's home) when their last session closes.
+ * @param {() => boolean} [atRisk] injectable for tests
+ */
+function checkSurvivesLogout(atRisk = losesSharedMemoryAtLogout) {
+  if (!atRisk()) return check('survives_logout', 'shared memory survives a logout', SEVERITY.PASS);
+  return check(
+    'survives_logout',
+    'systemd removes this user\'s shared memory and socket dir at logout',
+    SEVERITY.WARN,
+    'RemoveIPC is on and linger is off: a server started before this was handled fails most queries after the last logout, although it still accepts connections',
+    'run `loginctl enable-linger`, then `autopg restart`',
   );
 }
 
@@ -493,6 +507,7 @@ export async function runChecks() {
   findings.push(await checkUdsReachable(admin));
   findings.push(checkPgauditLoaded(admin));
   findings.push(await checkTcpReachable(admin));
+  findings.push(checkSurvivesLogout());
 
   return findings;
 }
@@ -562,6 +577,7 @@ export const __testInternals = Object.freeze({
   checkSupervisorLiveness,
   checkPm2Persistence,
   checkPgauditLoaded,
+  checkSurvivesLogout,
   exitCodeFor,
   SEVERITY,
 });

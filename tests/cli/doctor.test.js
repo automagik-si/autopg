@@ -126,6 +126,16 @@ describe('checkPgauditLoaded (B7 v2.6.3)', () => {
   });
 });
 
+describe('survives_logout check (#173)', () => {
+  test('WARNs with the linger remedy when logind removes shared memory, PASSes otherwise', () => {
+    const risky = __testInternals.checkSurvivesLogout(() => true);
+    expect(risky.id).toBe('survives_logout');
+    expect(risky.severity).toBe(SEVERITY.WARN);
+    expect(risky.hint).toContain('loginctl enable-linger');
+    expect(__testInternals.checkSurvivesLogout(() => false).severity).toBe(SEVERITY.PASS);
+  });
+});
+
 describe('pm2_persistence check (issue #144)', () => {
   const live = { name: 'autopg-server', pm2_env: { status: 'online', args: ['postmaster', '--port', '8432'] } };
 
