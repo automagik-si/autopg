@@ -1,6 +1,6 @@
 # autopg — container + Helm chart
 
-Containerizes [autopg](https://github.com/automagik-dev/autopg) (embedded
+Containerizes [autopg](https://github.com/automagik-si/autopg) (embedded
 PostgreSQL 18) as a self-contained, **offline-boot** Kubernetes StatefulSet with
 a reusable Helm chart. Built and verified on OrbStack arm64 k8s.
 

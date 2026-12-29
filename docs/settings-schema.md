@@ -72,6 +72,13 @@ inline next to the offending control.
 
 ## Schema reference
 
+> **Not read by the server since v3.** `server.*`, `runtime.logLevel`,
+> `runtime.autoProvision`, `runtime.dataDir` and `sync.enabled` belonged to
+> the router of v2. They are still stored and validated, but the port, the
+> data directory and the socket come from `autopg install --port`, `--data`
+> and `--socket-dir`, and the superuser password from `AUTOPG_PG_PASSWORD` or
+> `--password-file`. Databases are not created on first connect.
+
 ### `server` — router + backend connection surface
 
 | Key | Type | Default | Range / Enum | Env |
@@ -157,9 +164,8 @@ inline next to the offending control.
 | `supervision.killTimeoutMs` | `int` | `60000` | `1000–600000` | `AUTOPG_KILL_TIMEOUT_MS`, `PGSERVE_KILL_TIMEOUT_MS` |
 
 These map onto `pm2`'s `--max-memory-restart`, `--max-restarts`,
-`--min-uptime`, and `--kill-timeout` flags. Documented in detail in
-the README's [Daemon mode](../README.md#supervised-by-pm2--pgserve-install-recommended)
-section.
+`--min-uptime`, and `--kill-timeout` flags when `autopg install` registers
+the server.
 
 ### `postgres` — curated GUCs (15) + `_extra` raw passthrough
 

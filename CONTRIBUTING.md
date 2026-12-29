@@ -1,4 +1,4 @@
-# Contributing to pgserve
+# Contributing to autopg
 
 Welcome. Most of this repo follows the conventions in `README.md`; this file covers the dev-only setup details that operators don't need.
 
@@ -8,8 +8,8 @@ Welcome. Most of this repo follows the conventions in `README.md`; this file cov
 
 ```bash
 # Standard clone
-git clone https://github.com/automagik-dev/autopg.git
-cd pgserve
+git clone https://github.com/automagik-si/autopg.git
+cd autopg
 
 # Plain git worktree (used by automation under ~/.genie/worktrees/)
 git worktree add ~/.genie/worktrees/pgserve/<branch-name> -b <branch-name> origin/main
@@ -49,6 +49,4 @@ bun run deadcode
 bun run console:build   # required before tests/console/* runs
 ```
 
-## Wishes + cohort coordination
-
-Active work tracks via `.genie/wishes/<slug>/WISH.md` and the `genie` CLI. The `pgserve` cohort is currently driving toward v2.6.0 (finalize cohort: groups G1–G5 across the existing `autopg-distribution-cutover-finalize` wish). See `HANDOFF.md` for current state.
+Pull requests go to `main`. `AGENTS.md` says what a merge does and how a release is made.
