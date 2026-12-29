@@ -501,6 +501,44 @@ describe.skipIf(!CAN_RUN)('postmaster without --password-file', () => {
     expect(fs.readdirSync(run.dirs.tmp).filter((name) => name.startsWith('pg-password-'))).toEqual([]);
   });
 
+  test('statements are logged only when postgres.log_statement asks for it (#187)', async () => {
+    const settings = path.join(run.dirs.config, 'settings.json');
+    const secret = () => `logged-${crypto.randomBytes(8).toString('hex')}`;
+    const roundTrip = async () => {
+      const marker = secret();
+      const sql = connect(run.port, 'postgres');
+      try {
+        await sql.unsafe(`CREATE TABLE IF NOT EXISTS t (v text); INSERT INTO t VALUES ('${marker}')`);
+        const [row] = await sql`SELECT current_setting('log_statement') AS log_statement,
+          current_setting('dynamic_shared_memory_type') AS dsm`;
+        return { marker, ...row };
+      } finally {
+        await sql.close();
+      }
+    };
+
+    const quiet = await roundTrip();
+    expect(quiet.log_statement).toBe('none');
+    expect(run.log()).not.toContain(quiet.marker);
+
+    await run.stop();
+    fs.writeFileSync(
+      settings,
+      JSON.stringify({ postgres: { log_statement: 'mod', _extra: { dynamic_shared_memory_type: 'mmap' } } }),
+      { mode: 0o600 },
+    );
+    try {
+      await run.start();
+      const asked = await roundTrip();
+      expect(asked.log_statement).toBe('mod');
+      expect(asked.dsm).toBe('mmap'); // the operator's own value is kept (#173)
+      await Bun.sleep(300);
+      expect(run.log()).toContain(asked.marker);
+    } finally {
+      fs.rmSync(settings, { force: true });
+    }
+  }, 2 * START_TIMEOUT_MS);
+
   test('--password-file on a cluster made without it is refused and leaves no postgres running', async () => {
     await run.stop();
     const { file } = writePasswordFile(run);

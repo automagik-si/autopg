@@ -8,7 +8,7 @@
  *   - `--help` is the catch-all for unknown / missing subcommands.
  *   - The wrapper aliases `serve` to `postmaster`, not to `daemon`.
  *   - Audit moves to postgres-native logging (pgaudit when the .so is
- *     bundled, `log_statement=all` fallback otherwise) — the application-
+ *     bundled, else only what `postgres.log_statement` asks for) — the application-
  *     level audit-log writer (src/audit.js) is gone.
  *   - `config/logrotate.d/pgserve` ships in the package files list.
  */
@@ -113,16 +113,15 @@ describe('proxy data plane — sources removed', () => {
   });
 });
 
-describe('audit — pgaudit / log_statement fallback', () => {
-  test('PostgresManager._startPostgres emits pgaudit GUCs when pgaudit.so is present, log_statement=all otherwise', () => {
-    // Pure source-level lock: the spawn args must reference both pgaudit
-    // and the fallback. The runtime decision (which one fires) depends
-    // on whether the embedded postgres bundle ships pgaudit.so — that's
-    // a separate cohort task and can't be asserted from here.
+describe('audit — pgaudit', () => {
+  test('PostgresManager._startPostgres emits pgaudit GUCs when pgaudit.so is present and never raises log_statement', () => {
+    // Source-level lock: whether pgaudit fires depends on the embedded
+    // postgres bundle. Without it statement logging stays what the
+    // settings say (#187); the live check is in postmaster-password-file.test.js.
     const src = fs.readFileSync(path.join(REPO_ROOT, 'src', 'postgres.js'), 'utf8');
     expect(src).toContain('shared_preload_libraries=pgaudit');
     expect(src).toContain('pgaudit.log=all');
-    expect(src).toContain('log_statement=all');
+    expect(src).not.toContain('log_statement=all');
     expect(src).toContain('pgaudit.so');
   });
 });

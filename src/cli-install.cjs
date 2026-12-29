@@ -228,9 +228,12 @@ const UI_MAX_MEMORY = '256M';
 // Admin password file shape (~/.autopg/admin.json, mode 0600):
 //   { scheme: 'scrypt', salt: <b64>, hash: <b64>, createdAt, rotatedAt }
 // Generated on first `autopg install`; rotated via `autopg auth
-// rotate-admin-password`. cli-ui.cjs reads this via getAdminFilePath()
+// rotate-admin-password`. The password itself goes to ADMIN_PASSWORD_FILE_NAME
+// (mode 0600), never to stdout: installs run unattended and their output is
+// kept in logs (#186). cli-ui.cjs reads this via getAdminFilePath()
 // and gates Basic Auth against it.
 const ADMIN_FILE_NAME = 'admin.json';
+const ADMIN_PASSWORD_FILE_NAME = 'admin-password';
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, dkLen: 32 };
 const ADMIN_PASSWORD_BYTES = 12; // 96 bits → ~24 hex chars; plenty for a localhost dev tool
 
@@ -752,8 +755,8 @@ function getAdminFilePath() {
 function generateAdminPassword() {
   // 12 bytes → 24 hex chars, grouped in 4-char chunks for human transcription:
   // "7f3a-92c1-8ed4-1b6c-..." (no ambiguous chars beyond hex; matches the
-  // "really simple, don't reinvent" bar — operators copy-paste from a single
-  // stdout line into a browser dialog).
+  // "really simple, don't reinvent" bar — operators copy-paste it from one
+  // file into a browser dialog).
   const raw = crypto.randomBytes(ADMIN_PASSWORD_BYTES).toString('hex');
   return raw.match(/.{1,4}/g).join('-');
 }
@@ -848,13 +851,28 @@ function ensureAdminPassword({ rotate = false } = {}) {
   return password;
 }
 
+function getAdminPasswordPath() {
+  return path.join(getConfigDir(), ADMIN_PASSWORD_FILE_NAME);
+}
+
+/** Keep the new password in a file only its owner can read. Returns the path. */
+function writeAdminPasswordFile(password) {
+  ensureConfigDir();
+  const file = getAdminPasswordPath();
+  const tmp = `${file}.tmp`;
+  fs.rmSync(tmp, { force: true }); // `mode` applies only to a file this call creates
+  fs.writeFileSync(tmp, `${password}\n`, { mode: 0o600, flag: 'wx' });
+  fs.renameSync(tmp, file);
+  return file;
+}
+
 function cmdAuthRotate() {
   const password = ensureAdminPassword({ rotate: true });
   if (!password) {
     fail('admin password rotation produced no new password (unexpected)');
   }
-  process.stdout.write(`pgserve: admin password rotated. New password (printed ONCE):\n\n  ${password}\n\n`);
-  process.stdout.write(`Saved hash to ${getAdminFilePath()} (mode 0600).\n`);
+  const file = writeAdminPasswordFile(password);
+  process.stdout.write(`autopg: admin password rotated. The new one is in ${file} (mode 0600).\n`);
   process.stdout.write(`Existing browser sessions will be re-prompted on their next request.\n`);
   return 0;
 }
@@ -1139,17 +1157,13 @@ async function cmdInstall(args, ctx) {
     note('--no-ui set; skipping console install. Run `autopg ui` on demand.');
   } else {
     // Generate admin password BEFORE starting the UI process, so the UI
-    // server reads admin.json on first request without a race. Print
-    // ONCE — operator must copy now or run `autopg auth rotate-admin-
-    // password` to get a new one.
+    // server reads admin.json on first request without a race.
     const newPassword = ensureAdminPassword();
     if (newPassword) {
+      const file = writeAdminPasswordFile(newPassword);
       process.stdout.write('\n');
-      process.stdout.write(`  🔑 ADMIN PASSWORD (printed ONCE — saved hash at ${getAdminFilePath()}):\n`);
-      process.stdout.write(`     ${newPassword}\n`);
-      process.stdout.write('\n');
-      process.stdout.write('  Browser will prompt on first access. Rotate via:\n');
-      process.stdout.write('     autopg auth rotate-admin-password\n\n');
+      process.stdout.write(`  Console login: user admin, password in ${file} (mode 0600)\n`);
+      process.stdout.write('  To replace it: autopg auth rotate-admin-password\n\n');
     }
     cmdInstallUi(ctx, { uiPort, uiHost, refresh: redeploy });
   }

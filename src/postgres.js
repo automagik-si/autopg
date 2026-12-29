@@ -29,6 +29,7 @@ import {
 } from './pgvector-version.js';
 import { createBoundedTail, drainStream } from './lib/drain-stream.js';
 import { readPasswordFile } from './lib/postmaster-password.js';
+import { losesSharedMemoryAtLogout } from './lib/remove-ipc.js';
 
 // How much of postgres's stdout/stderr is kept for startup-failure and crash
 // diagnostics. Both only need the end of the output.
@@ -643,6 +644,10 @@ export class PostgresManager extends EventEmitter {
 
     // pgvector extension auto-enable
     this.enablePgvector = options.enablePgvector || false;
+
+    // Host check behind the shared-memory choice in _startPostgres (#173);
+    // an option so that a test can stand for either kind of host.
+    this.losesSharedMemoryAtLogout = options.losesSharedMemoryAtLogout || losesSharedMemoryAtLogout;
   }
 
   /**
@@ -1027,13 +1032,21 @@ export class PostgresManager extends EventEmitter {
         ...gucArgs,
       ];
 
-      // pgserve singleton (v2.4): the bun-side audit-log writer is gone.
-      // Audit moves to postgres-native logging — `pgaudit` if the .so is
-      // bundled with the embedded postgres distribution, `log_statement`
-      // as a portable fallback otherwise. The wish ships the contract;
-      // shipping the pgaudit binary is a separate cohort task. Either way
-      // pm2 captures stderr to `<configDir>/logs/autopg-server-error.log`
-      // and `logrotate.d/pgserve` rotates it.
+      // systemd-logind may delete this user's /dev/shm segments at logout
+      // (#173): keep dynamic shared memory in the data directory there.
+      // An explicit `postgres._extra.dynamic_shared_memory_type` wins.
+      if (!appliedGucs.dynamic_shared_memory_type && this.losesSharedMemoryAtLogout()) {
+        pgArgs.push('-c', 'dynamic_shared_memory_type=mmap');
+        appliedGucs.dynamic_shared_memory_type = 'mmap';
+        this.logger?.warn(
+          'systemd removes this user\'s shared memory at logout; using dynamic_shared_memory_type=mmap. '
+          + 'Run `loginctl enable-linger` and restart autopg to use the faster default',
+        );
+      }
+
+      // Statement logging is the operator's choice: `postgres.log_statement`
+      // (default `none`) is already in gucArgs and is never raised here (#187).
+      // pgaudit is used when its .so is bundled.
       const pgauditPath = path.join(this.binaries.libDir, '..', 'lib', 'postgresql', 'pgaudit.so');
       if (this.credentialFile) {
         // A password-file cluster: the pins above, plus 127.0.0.1 only and
@@ -1054,17 +1067,6 @@ export class PostgresManager extends EventEmitter {
         pgArgs.push('-c', 'pgaudit.log_catalog=off');
         appliedGucs.shared_preload_libraries = 'pgaudit';
         appliedGucs['pgaudit.log'] = 'all';
-      } else {
-        // Fallback: postgres-native log_statement='all' captures every
-        // query without the pgaudit-specific class taxonomy. Operators
-        // get an audit trail today; the cohort can swap to pgaudit later
-        // by dropping the .so into the embedded-postgres bundle.
-        pgArgs.push('-c', 'log_statement=all');
-        appliedGucs.log_statement = 'all';
-        this.logger?.warn(
-          { pgauditPath },
-          'pgaudit.so not found in embedded postgres lib dir; falling back to log_statement=all for audit',
-        );
       }
 
       // Enable Unix socket for faster local connections (Linux/macOS)
@@ -1095,7 +1097,7 @@ export class PostgresManager extends EventEmitter {
 
       let started = false;
       // Diagnostics only ever need the end of postgres's output. Bounded: with
-      // log_statement=all this stream carries every query for the life of the
+      // statement logging on, this stream carries every query for the life of the
       // server, and an unbounded buffer grew until allocation failed (#149).
       const startupOutput = createBoundedTail(STARTUP_OUTPUT_TAIL_CHARS);
       let processExited = false;

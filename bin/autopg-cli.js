@@ -64,6 +64,7 @@ const INSTALL_SUBCOMMANDS = new Set([
   'update',
   'restart',
   'ui',
+  'auth',
   'verify',
   'doctor',
   'trust',

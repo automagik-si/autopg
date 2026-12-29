@@ -179,6 +179,67 @@ describe('pgserve install', () => {
     expect(result.stderr).not.toContain('unknown verb "auth"');
   });
 
+  test('install keeps the admin password out of its output, in a 0600 file (#186)', () => {
+    const result = runCli(['install']);
+    expect(result.status).toBe(0);
+    const file = path.join(tmpHome, 'admin-password');
+    const password = fs.readFileSync(file, 'utf8').trim();
+    expect(password.length).toBeGreaterThan(20);
+    expect((fs.statSync(file).mode & 0o777).toString(8)).toBe('600');
+    expect(result.stdout + result.stderr).not.toContain(password);
+    expect(result.stdout).toContain(file);
+  });
+
+  test('the compiled entry point rotates the admin password as the installer says (#186)', () => {
+    // bin/autopg-cli.js is what the release binary runs; it needs bun.
+    const cli = path.join(REPO_ROOT, 'bin', 'autopg-cli.js');
+    const file = path.join(tmpHome, 'admin-password');
+    const hash = () => JSON.parse(fs.readFileSync(path.join(tmpHome, 'admin.json'), 'utf8')).hash;
+    expect(runCli(['install']).status).toBe(0);
+    const before = { password: fs.readFileSync(file, 'utf8'), hash: hash() };
+
+    const result = spawnSync(process.execPath, [cli, 'auth', 'rotate-admin-password'], {
+      encoding: 'utf8',
+      env: { ...process.env, AUTOPG_CONFIG_DIR: tmpHome, PGSERVE_CONFIG_DIR: tmpHome },
+    });
+    expect(result.status).toBe(0);
+    const after = fs.readFileSync(file, 'utf8');
+    expect(after).not.toBe(before.password);
+    expect(hash()).not.toBe(before.hash);
+    expect(result.stdout + result.stderr).not.toContain(after.trim());
+    expect((fs.statSync(file).mode & 0o777).toString(8)).toBe('600');
+  });
+
+  test('both entry points route the same operator verbs', () => {
+    const verbs = (file, name) => {
+      const source = fs.readFileSync(path.join(REPO_ROOT, 'bin', file), 'utf8');
+      const list = source.slice(source.indexOf(`${name} = new Set([`)).split('])')[0];
+      return [...list.replace(/\/\/.*$/gm, '').matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).sort();
+    };
+    const wrapper = verbs('autopg-wrapper.cjs', '__installSubcommands');
+    expect(wrapper).toContain('auth');
+    expect(verbs('autopg-cli.js', 'INSTALL_SUBCOMMANDS')).toEqual(wrapper);
+  });
+
+  test('install.sh refuses before it downloads when nothing can verify the signature (#186)', () => {
+    const dir = path.join(tmpHome, 'path');
+    fs.mkdirSync(dir);
+    for (const tool of ['bash', 'uname', 'sed', 'grep', 'head', 'mktemp', 'rm', 'ldd', 'cat']) {
+      const real = spawnSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim();
+      if (real) fs.symlinkSync(real, path.join(dir, tool));
+    }
+    const calls = path.join(tmpHome, 'curl-calls');
+    fs.writeFileSync(path.join(dir, 'curl'), `#!/bin/sh\necho "$@" >> '${calls}'\nexit 1\n`, { mode: 0o755 });
+    const result = spawnSync(path.join(dir, 'bash'), [path.join(REPO_ROOT, 'install.sh')], {
+      encoding: 'utf8',
+      env: { HOME: tmpHome, PATH: dir, AUTOPG_VERSION: 'v3.3.1' },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('gh CLI >= 2.49');
+    expect(result.stderr).toContain('cosign');
+    expect(fs.existsSync(calls)).toBe(false);
+  });
+
   test('first install registers under pm2 and writes config', () => {
     const result = runCli(['install']);
     expect(result.status).toBe(0);

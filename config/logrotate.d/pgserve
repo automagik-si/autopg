@@ -2,7 +2,7 @@
 # / launchd-supervised postmaster.
 #
 # Postgres' stderr (where pgaudit's audit log lands when the .so is
-# present, and `log_statement=all` lands in the fallback path) is captured
+# present, and statements when `postgres.log_statement` asks for them) is captured
 # by the supervisor and written to:
 #
 #   ~/.autopg/logs/autopg-server-out.log
