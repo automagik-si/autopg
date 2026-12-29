@@ -83,7 +83,7 @@ have_cosign() { command -v cosign >/dev/null 2>&1; }
 print_verifiers() {
   echo "[autopg] install one of:" >&2
   echo "[autopg]   - gh CLI >= 2.49, signed in (https://cli.github.com/)" >&2
-  echo "[autopg]   - cosign (https://docs.sigstore.dev/cosign/installation/)" >&2
+  echo "[autopg]   - cosign (https://docs.sigstore.dev/cosign/system_config/installation/)" >&2
   echo "[autopg] then re-run. Refusing to install an unverified binary." >&2
 }
 if ! have_gh_attestation && ! have_cosign; then
